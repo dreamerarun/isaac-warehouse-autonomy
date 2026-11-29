@@ -222,6 +222,3 @@ People and props have right of way; robots yield. Three gridlocks showed up only
 - The omni timeline is shared, so a person switches to a static standing pose when blocked rather than blending into it; the pose change is a hard cut, not a cross-fade.
 - `MAX_RACKS` is deliberately small: the scene is tuned for a 6 GB laptop GPU (RTX 4050).
 
-## Isaac Sim 6.2 notes
-
-> **TODO (Arun):** add what actually changed in the 6.2 port, for example the new launch/pip install steps, API or extension renames you had to fix, and any behaviour differences versus 5.1. I only know what the public README says, so I did not invent any.
