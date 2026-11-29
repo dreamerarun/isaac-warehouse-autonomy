@@ -1,20 +1,44 @@
 # Isaac Sim warehouse autonomy
 
-A small warehouse "micro-world" built on **Isaac Sim / Isaac Sim 5.1** with pure Python + USD:
-two conveyor belts feed crates to a UR5 and a Franka, Nova Carters carry them to docks, forklifts
-put them on pallets, and three animated people walk their own looping routes between the racks
-while everything else keeps out of their way.
+A small warehouse "micro-world" built on **Isaac Sim 6.2** with pure Python + USD: two conveyor belts feed crates to a UR5 and a Franka, Nova Carters carry them to docks, forklifts put them on pallets, and three animated people walk their own looping routes between the racks while everything else keeps out of their way.
 
-The cell stands on the open floor of NVIDIA's `full_warehouse` hall (racked aisles, 9 m ceiling,
-ceiling lamps, painted floor), marked out with yellow tape, and the whole plant is on **ROS 2**:
-every robot publishes odometry / tf / joint states, cameras stream as compressed images, a separate
-WMS node releases crates with orders, and a web dashboard (through rosbridge) shows and controls it.
+The cell stands on the open floor of NVIDIA's `full_warehouse` hall (racked aisles, 9 m ceiling, ceiling lamps, painted floor), marked out with yellow tape, and the whole plant is on **ROS 2 Jazzy**: every robot publishes odometry / tf / joint states, cameras stream as compressed images, a separate WMS node releases crates with orders, and a web dashboard (through rosbridge) shows and controls it.
 
-Everything is driven by one simulation loop (`logic.py` -> `Sim.step()`), physics is real
-(articulations, rigid bodies, contacts), and every asset is measured off-screen before it is
-placed, so a centimetre-authored asset can never end up 100x too big or floating above the floor.
+Everything is driven by one simulation loop (`logic.py` -> `Sim.step()`), physics is real (articulations, rigid bodies, contacts), and every asset is measured off-screen before it is placed, so a centimetre-authored asset can never end up 100x too big or floating above the floor.
+
+<p align="center"><img src="docs/media/01_cover_62.png" alt="Isaac Sim warehouse autonomy on Isaac Sim 6.2" width="100%"></p>
+
+<p align="center"><img src="docs/media/warehouse_overview.gif" alt="One full cycle of the warehouse cell" width="80%"><br><em>One full cycle in real time: belts, both arms, carters, forklifts stacking, people walking.</em></p>
+
+## Tested on
+
+| Isaac Sim | Hardware | Notes |
+| --- | --- | --- |
+| **6.2** (pip) | DGX Spark / GB10, aarch64 | primary target; all videos below were recorded here; real time with `--gui` |
+| 5.1 | RTX 4050 laptop (6 GB) | where the scene was first built; still supported |
+
+## Requirements
+
+- Isaac Sim 6.2 installed from pip into a virtual environment (or an Isaac Sim 5.1 `python.sh`)
+- ROS 2 Jazzy (for the WMS node, rosbridge and any ROS 2 tooling)
+- A NVIDIA RTX GPU. The scene is tuned for a 6 GB laptop GPU, and a GB10 runs it at real time
 
 ## Run it
+
+`run.sh` finds the interpreter (Isaac Sim 6.x pip venv, or a 5.1 `python.sh`). On aarch64 (DGX Spark / GB10) it also preloads libgomp, which that platform needs.
+
+```bash
+# headless, 600 physics steps, no images
+./run.sh --headless --steps 600
+
+# full cycle
+./run.sh --headless --steps 9000
+
+# pick a specific install
+ISAAC_PY=~/isaacsim/python.sh ./run.sh
+```
+
+Or call an interpreter directly:
 
 ```bash
 # interactive GUI
@@ -24,17 +48,7 @@ placed, so a centimetre-authored asset can never end up 100x too big or floating
 ./python.sh ~/warehouse/step3_autonomy.py --headless --steps 600
 ```
 
-Or let `run.sh` find the interpreter (Isaac Sim 5.1 `python.sh`, or a pip-installed Isaac Sim 6.x
-venv such as the one on the DGX Spark / GB10, where it also preloads libgomp as aarch64 needs):
-
-```bash
-./run.sh --headless --steps 9000
-ISAAC_PY=~/isaacsim/python.sh ./run.sh          # pick a specific install
-```
-
-Built on Isaac Sim 5.1 (RTX 4050 laptop); also runs on Isaac Sim 6.2 (pip) on aarch64 (DGX Spark / GB10).
-
-Useful flags:
+### Flags
 
 | flag | meaning |
 | --- | --- |
@@ -52,6 +66,9 @@ Useful flags:
 
 ## Whole stack: ROS 2 + WMS + web dashboard
 
+<p align="center"><img src="docs/media/02_architecture.png" alt="Architecture: Isaac Sim process, ROS 2 Jazzy, WMS node, rosbridge, dashboard" width="90%"></p>
+
+
 ```bash
 ./warehouse.sh start          # sim (headless, real time) + WMS + rosbridge :9090 + dashboard :8090
 ./warehouse.sh status
@@ -60,16 +77,19 @@ Useful flags:
 ./warehouse.sh start --gui    # Isaac Sim window on the local display as well
 ```
 
-With `--gui` the window renders at 1280x720 with DLSS in performance mode, a frame every second
-physics step (30 fps), and the ROS overview camera reads its frames from the window instead of
-rendering the view twice: on a GB10 that keeps the cell at real time. `GUI_EVERY=3` (20 fps) buys
-more headroom on a slower GPU. Over SSH, point it at the desktop session, e.g.
-`DISPLAY=:1 XAUTHORITY=/run/user/1000/gdm/Xauthority ./warehouse.sh start --gui`.
+With `--gui` the window renders at 1280x720 with DLSS in performance mode, a frame every second physics step (30 fps), and the ROS overview camera reads its frames from the window instead of rendering the view twice: on a GB10 that keeps the cell at real time. `GUI_EVERY=3` (20 fps) buys more headroom on a slower GPU. Over SSH, point it at the desktop session:
 
-Open `http://<host>:8090/` (the cell needs a few minutes to load its assets). Everything runs on
-ROS 2 Jazzy, `ROS_DOMAIN_ID=42` by default (`ROS_DOMAIN_ID=.. ./warehouse.sh start` to change), so
-any ROS 2 machine on the LAN with the same domain sees the topics (RViz: fixed frame `map`,
-add `/warehouse/markers`, `/map`, `/tf`).
+```bash
+DISPLAY=:1 XAUTHORITY=/run/user/1000/gdm/Xauthority ./warehouse.sh start --gui
+```
+
+Open `http://<host>:8090/` (the cell needs a few minutes to load its assets). Everything runs on ROS 2 Jazzy, `ROS_DOMAIN_ID=42` by default (`ROS_DOMAIN_ID=.. ./warehouse.sh start` to change), so any ROS 2 machine on the LAN with the same domain sees the topics (RViz: fixed frame `map`, add `/warehouse/markers`, `/map`, `/tf`).
+
+<p align="center"><img src="docs/media/web_dashboard.gif" alt="Web dashboard over ROS 2" width="80%"><br><em>The web dashboard over rosbridge: live map, fleet, orders, cameras, e-stop and release.</em></p>
+
+<p align="center"><img src="docs/media/03_crate_journey.png" alt="A crate's journey from order to shipped pallet" width="90%"></p>
+
+### ROS 2 interface
 
 | interface | type | what |
 | --- | --- | --- |
@@ -92,35 +112,48 @@ add `/warehouse/markers`, `/map`, `/tf`).
 | `/wms/status` | std_msgs/String JSON | orders queued -> released -> on carter -> delivered, throughput |
 | `/wms/new_order`, `/wms/config` | std_msgs/String JSON (in) | manual orders; `{"auto": true, "period_s": 45}` |
 
+Try it from a terminal:
+
+```bash
+source /opt/ros/jazzy/setup.bash && export ROS_DOMAIN_ID=42
+
+ros2 topic echo /wms/status
+ros2 topic hz /carter1/odom
+ros2 topic pub --once /warehouse/camera/follow_target std_msgs/msg/String "{data: 'F2'}"
+ros2 service call /warehouse/estop std_srvs/srv/SetBool "{data: true}"
+```
+
 `tools/ros_smoke.py` checks all of it against the running cell (rates, orders, e-stop, pause):
 
 ```bash
 source /opt/ros/jazzy/setup.bash && ROS_DOMAIN_ID=42 python3 tools/ros_smoke.py
 ```
 
-`CARTER_DIAG=10 ./run.sh --headless ...` prints every carter's and walker's position and state every
-10 s (how the people/carter gridlocks below were found).
-Full pallets (3 crates high) are shipped and replaced, so the cell can run indefinitely.
+`CARTER_DIAG=10 ./run.sh --headless ...` prints every carter's and walker's position and state every 10 s (how the people/carter gridlocks below were found). Full pallets (3 crates high) are shipped and replaced, so the cell can run indefinitely.
 
 ## People
 
-The characters are NVIDIA SimReady `RL_BoneRoot` assets. Each one gets the Isaac in-place walk
-clip retargeted onto its own skeleton at build time (`omni.anim.retarget.core`), and the
-retargeted clip is measured, not assumed:
+<p align="center"><img src="docs/media/person_walk.gif" alt="Retargeted walker, feet planted" width="70%"><br><em>Retargeted walk clip, feet planted, tracking shot.</em></p>
 
-* **stride and cadence** - `_stride_probe()` walks the baked joint chain and measures how far each
-  foot travels horizontally over the cycle. The clips are 1.333 s long with a 1.67-1.83 m stride,
-  i.e. a natural 1.25-1.37 m/s. Each person is driven at `stride / cycle`, so the feet stay planted
-  instead of sliding.
-* **heading** - the rigs walk along their local **-Y**, the planner heading is +X, so the visuals
-  are rotated by `PERSON_YAW_OFFSET_DEG = 90`. Without it they crab-walked sideways.
-* **independent animation sources** - all characters share one omni-timeline playhead, so each one
-  gets its own phase-shifted copy of the clip (`_phase_clip`). Otherwise they step in lockstep.
-* **blocked legs** - while a person is blocked by a carter or another walker it switches its
-  animation source to an averaged *standing* pose (`_stand_clip`), so it no longer walks in place.
+The characters are NVIDIA SimReady `RL_BoneRoot` assets. Each one gets the Isaac in-place walk clip retargeted onto its own skeleton at build time (`omni.anim.retarget.core`), and the retargeted clip is measured, not assumed:
 
-`sim.time` pins the playhead to simulated time every frame (`people.step`), which keeps the gait
-locked to ground speed even when rendering and physics run at different rates.
+- **stride and cadence** - `_stride_probe()` walks the baked joint chain and measures how far each foot travels horizontally over the cycle. The clips are 1.333 s long with a 1.67-1.83 m stride, i.e. a natural 1.25-1.37 m/s. Each person is driven at `stride / cycle`, so the feet stay planted instead of sliding.
+- **heading** - the rigs walk along their local **-Y**, the planner heading is +X, so the visuals are rotated by `PERSON_YAW_OFFSET_DEG = 90`. Without it they crab-walked sideways.
+- **independent animation sources** - all characters share one omni-timeline playhead, so each one gets its own phase-shifted copy of the clip (`_phase_clip`). Otherwise they step in lockstep.
+- **blocked legs** - while a person is blocked by a carter or another walker it switches its animation source to an averaged *standing* pose (`_stand_clip`), so it no longer walks in place.
+
+`sim.time` pins the playhead to simulated time every frame (`people.step`), which keeps the gait locked to ground speed even when rendering and physics run at different rates.
+
+## Gallery
+
+| | |
+| --- | --- |
+| <img src="docs/media/arm_pick_place.gif" alt="UR5 pick and place"> | <img src="docs/media/forklift_handoff.gif" alt="Forklift hand-off"> |
+| **UR5 pick and place** - suction pick from the belt onto a Nova Carter | **Forklift hand-off** - forks under the crate on the carter, then onto the pallet |
+| <img src="docs/media/still_warehouse_overview.jpg" alt="Overview"> | <img src="docs/media/still_web_dashboard.jpg" alt="Dashboard"> |
+| **Overview** - the cell on NVIDIA's `full_warehouse` hall | **Dashboard** - live map, fleet, orders and cameras |
+| <img src="docs/media/isaac_sim_gui.gif" alt="Isaac Sim GUI"> | <img src="docs/media/still_forklift_handoff.jpg" alt="Forklift still"> |
+| **Isaac Sim 6.2 GUI** - started with `./warehouse.sh start --gui` | **Forklift** - stacking on the pallet |
 
 ## Videos
 
@@ -149,18 +182,11 @@ ffmpeg -framerate 30 -pattern_type glob -i "/tmp/arm/*.png" \
        -c:v libx264 -pix_fmt yuv420p -crf 21 videos/arm_pick_place.mp4      # same for the others
 ```
 
-The GUI clip is a screen capture of the Isaac Sim window (`ffmpeg -f x11grab`), the dashboard
-clip a Playwright browser recording.
+The GUI clip is a screen capture of the Isaac Sim window (`ffmpeg -f x11grab`), the dashboard clip a Playwright browser recording.
 
 ## Dressing and lighting
 
-`scene.py` lights the room with a 4x3 grid of ceiling fixtures (each a `RectLight` plus a visible
-emissive diffuser panel) and a low-intensity dome for ambient fill, so no corner of the floor is
-black. `statics.py` stacks pallets, plastic crates and cartons in the four corners, along the east
-wall and along the bare north/south wall stretches west of the rack rows. Every proposed spot is
-checked against the keep-out rectangles (belts, docks, forklift strips, carter parking) and the
-footprints already placed, and is skipped if it would intrude on a lane; every stack that is placed
-also registers its own footprint, so the navigation grid routes people and robots around it.
+`scene.py` lights the room with a 4x3 grid of ceiling fixtures (each a `RectLight` plus a visible emissive diffuser panel) and a low-intensity dome for ambient fill, so no corner of the floor is black. `statics.py` stacks pallets, plastic crates and cartons in the four corners, along the east wall and along the bare north/south wall stretches west of the rack rows. Every proposed spot is checked against the keep-out rectangles (belts, docks, forklift strips, carter parking) and the footprints already placed, and is skipped if it would intrude on a lane; every stack that is placed also registers its own footprint, so the navigation grid routes people and robots around it.
 
 ## Layout
 
@@ -185,19 +211,17 @@ check_*.py, test_*.py, debug_retarget.py, inspect_*.py   asset/retarget probes u
 
 ## Traffic between people and robots
 
-People and props have right of way; robots yield. Three gridlocks showed up only in 20-minute runs
-and are fixed:
+People and props have right of way; robots yield. Three gridlocks showed up only in 20-minute runs and are fixed:
 
-* a walker that ended a route inside an obstacle's comfort margin was refused every step and
-  re-planned forever - it now keeps its route, finishes turning, and may cross the margin (never the
-  obstacle) after 1.5 s;
-* a carter inside a person's clearance ring had its speed zeroed every frame, even when backing away,
-  while the person waited for the carter - carters may now move away, only closing in is refused;
-* the roamer carter (C3) gave up a must-reach goal and fell through to a blind straight drive -
-  must-reach goals are never abandoned; and two walkers meeting head-on now pass shoulder to shoulder.
+- a walker that ended a route inside an obstacle's comfort margin was refused every step and re-planned forever - it now keeps its route, finishes turning, and may cross the margin (never the obstacle) after 1.5 s;
+- a carter inside a person's clearance ring had its speed zeroed every frame, even when backing away, while the person waited for the carter - carters may now move away, only closing in is refused;
+- the roamer carter (C3) gave up a must-reach goal and fell through to a blind straight drive - must-reach goals are never abandoned; and two walkers meeting head-on now pass shoulder to shoulder.
 
 ## Known limitations
 
-* The omni timeline is shared, so a person switches to a static standing pose when blocked rather
-  than blending into it; the pose change is a hard cut, not a cross-fade.
-* `MAX_RACKS` is deliberately small: the scene is tuned for a 6 GB laptop GPU (RTX 4050).
+- The omni timeline is shared, so a person switches to a static standing pose when blocked rather than blending into it; the pose change is a hard cut, not a cross-fade.
+- `MAX_RACKS` is deliberately small: the scene is tuned for a 6 GB laptop GPU (RTX 4050).
+
+## Isaac Sim 6.2 notes
+
+> **TODO (Arun):** add what actually changed in the 6.2 port, for example the new launch/pip install steps, API or extension renames you had to fix, and any behaviour differences versus 5.1. I only know what the public README says, so I did not invent any.
